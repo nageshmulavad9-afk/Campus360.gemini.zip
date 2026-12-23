@@ -1,4 +1,4 @@
-name: Build Campus360 Debug APK
+name: Build Campus360 v2 Debug APK
 
 on:
   workflow_dispatch:
@@ -76,12 +76,18 @@ jobs:
           npm install --no-audit --no-fund
           npx vite build
 
-      - name: Add Capacitor Android & sync
+      - name: Set separate Package ID & add Capacitor Android
         shell: bash
         run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
-          fi
+          node -e "
+            const fs = require('fs');
+            let c = fs.readFileSync('capacitor.config.ts', 'utf8');
+            c = c.replace(/appId:\s*['\"][^'\"]+['\"]/, \"appId: 'in.nageshmulawad.campus360.v2'\");
+            c = c.replace(/appName:\s*['\"][^'\"]+['\"]/, \"appName: 'Campus360 v2'\");
+            fs.writeFileSync('capacitor.config.ts', c);
+          "
+          rm -rf android
+          npx cap add android
           npx cap sync android
 
       - name: Build Debug APK
@@ -91,10 +97,11 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload Campus360 Debug APK
+      - name: Upload Campus360 v2 Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: campus360-debug-apk
+          name: campus360-v2-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+          
