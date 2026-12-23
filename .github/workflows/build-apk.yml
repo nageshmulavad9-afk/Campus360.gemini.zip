@@ -1,0 +1,88 @@
+name: Build Campus360 Debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Auto-detect and extract uploaded ZIP if present
+        shell: bash
+        run: |
+          if [ ! -f "package.json" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Extracting $ZIP_FILE..."
+              unzip -o "$ZIP_FILE" -d _extracted
+              if [ -f "_extracted/package.json" ]; then
+                cp -rf _extracted/. .
+              else
+                SUBDIR=$(find _extracted -maxdepth 2 -name "package.json" -exec dirname {} \; | head -n 1)
+                if [ -n "$SUBDIR" ]; then
+                  cp -rf "$SUBDIR"/. .
+                fi
+              fi
+              rm -rf _extracted
+            fi
+          fi
+          ls -la
+
+      - name: Ensure src/vite-env.d.ts exists
+        shell: bash
+        run: |
+          mkdir -p src
+          if [ ! -f "src/vite-env.d.ts" ]; then
+            echo '/// <reference types="vite/client" />' > src/vite-env.d.ts
+          fi
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies & build web bundle
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund
+          npx vite build
+
+      - name: Add Capacitor Android & sync
+        shell: bash
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build Debug APK
+        shell: bash
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload Campus360 Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus360-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+          
